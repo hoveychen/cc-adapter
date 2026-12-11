@@ -42,11 +42,11 @@ jobs:
       proceed: ${{ steps.decide.outputs.proceed }}
       version: ${{ steps.ver.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # need full history + tags to commit and tag
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
           cache: true
@@ -152,11 +152,11 @@ jobs:
       matrix:
         goarch: [amd64, arm64]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: v${{ needs.detect.outputs.version }}
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
           cache: true
@@ -171,7 +171,7 @@ jobs:
           go build -trimpath -ldflags "-s -w" -o dist/cc-adapter .
           tar -C dist -czf "cc-adapter_v${{ needs.detect.outputs.version }}_linux_${{ matrix.goarch }}.tar.gz" cc-adapter
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: dist-${{ matrix.goarch }}
           path: "cc-adapter_*_linux_*.tar.gz"
@@ -181,13 +181,13 @@ jobs:
     if: needs.detect.outputs.proceed == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: dist-*
           merge-multiple: true
 
       - name: Upload to release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ needs.detect.outputs.version }}
           files: "cc-adapter_*_linux_*.tar.gz"
