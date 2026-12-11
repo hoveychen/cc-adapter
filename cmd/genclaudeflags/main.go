@@ -87,7 +87,7 @@ func main() {
 	}
 
 	// 2. Hidden value-taking flags, discovered from the binary and confirmed by probe.
-	for name, metavar := range scanBinaryMetavarFlags(bin) {
+	for name, metavars := range scanBinaryMetavarFlags(bin) {
 		if _, documented := flags[name]; documented || adapterConsumed[name] {
 			continue
 		}
@@ -109,7 +109,7 @@ func main() {
 			// Parser accepted `claude -p --flag` with no value: a genuine
 			// top-level flag that is optional-value or boolean. The binary
 			// metavar disambiguates; boolean flags need no entry.
-			if strings.HasPrefix(metavar, "[") {
+			if hasOptionalMetavar(metavars) {
 				flags[name] = arityOptional
 			}
 		}
@@ -228,20 +228,56 @@ func arityFromMetavar(mv string) arity {
 
 // reBinaryFlag finds `--flag <metavar>` / `--flag [metavar]` option strings in the
 // compiled binary. commander stores option definitions as these literal strings.
-var reBinaryFlag = regexp.MustCompile(`(--[a-z][a-zA-Z0-9-]+) (<[^>\x00\n]+>|\[[^\]\x00\n]+\])`)
+//
+// The bundle packs strings back to back with no separator, so a flag is often
+// glued onto the previous string's tail ("...--remote-control--max-thinking-tokens
+// <tokens>"). A flag name therefore may contain single dashes but never "--":
+// otherwise the scan swallows the glued pair as one phantom name and the real
+// flag is silently lost. Which flags get glued depends on the platform's packing
+// order, so a greedy name made the table differ between darwin and linux builds.
+var reBinaryFlag = regexp.MustCompile(`(--[a-z][a-zA-Z0-9]*(?:-[a-zA-Z0-9]+)*) (<[^>\x00\n]+>|\[[^\]\x00\n]+\])`)
 
-func scanBinaryMetavarFlags(bin string) map[string]string {
+func scanBinaryMetavarFlags(bin string) map[string][]string {
 	data, err := os.ReadFile(bin)
 	if err != nil {
 		fatalf("read claude binary: %v", err)
 	}
-	out := map[string]string{}
-	for _, m := range reBinaryFlag.FindAllStringSubmatch(string(data), -1) {
-		if _, ok := out[m[1]]; !ok {
-			out[m[1]] = m[2]
+	return scanMetavarFlags(data)
+}
+
+// scanMetavarFlags returns every metavar seen for each candidate flag. A flag can
+// appear more than once (its option definition plus usage/error text that quotes
+// it with a different metavar), so all are kept rather than whichever the
+// platform's packing happens to put first.
+func scanMetavarFlags(data []byte) map[string][]string {
+	out := map[string][]string{}
+	for _, m := range reBinaryFlag.FindAllSubmatch(data, -1) {
+		name, mv := string(m[1]), string(m[2])
+		if !contains(out[name], mv) {
+			out[name] = append(out[name], mv)
 		}
 	}
 	return out
+}
+
+// hasOptionalMetavar reports whether any of a flag's binary metavars is the
+// optional `[x]` form.
+func hasOptionalMetavar(mvs []string) bool {
+	for _, mv := range mvs {
+		if strings.HasPrefix(mv, "[") {
+			return true
+		}
+	}
+	return false
+}
+
+func contains(ss []string, s string) bool {
+	for _, x := range ss {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }
 
 type probeResult int
